@@ -11,6 +11,16 @@ RAGDi is an enterprise-grade, multi-tenant Retrieval-Augmented Generation (RAG) 
 - **Provider-Agnostic AI**: Local Ollama (`qwen2.5:7b` / `llama3.1:8b`), local `BAAI/bge-small-en-v1.5` embeddings, plus optional OpenAI and Google Gemini adapters with encrypted per-org credentials.
 - **Enterprise Web Workspace**: Linear/Notion-inspired React + TypeScript interface with 3-panel AI Assistant + PDF.js/structured Source Inspector, Intelligent Search, Analytics, Team/RBAC Admin, System Health, and Evaluation Dashboard.
 
+## Tech Stack & Languages
+
+| Layer | Languages & Technologies |
+| :--- | :--- |
+| **Backend & RAG Engine** | Python 3.12 (`FastAPI`, `SQLAlchemy 2.x`, `Alembic`, `Celery`, `Pydantic v2`, `httpx`) |
+| **Frontend Workspace** | TypeScript, React 19, Vite, Tailwind CSS, TanStack Query, PDF.js, Recharts |
+| **Data, Vector & Security** | PostgreSQL 16 + `pgvector`, PL/pgSQL (`FORCE ROW LEVEL SECURITY`), Redis, SeaweedFS / S3 |
+| **Local AI & Models** | Ollama (`qwen2.5:7b` / `llama3.1:8b`), `BAAI/bge-small-en-v1.5`, Cross-Encoder Reranking |
+| **Infrastructure & DevOps** | Docker, Shell, Terraform (HCL), Nginx, Prometheus, Grafana, GitHub Actions CI |
+
 ## Live Demo Video & Walkthrough
 
 ![RAGDi Live Demo Highlights](demo-media/videos/ragdi-demo-highlights.gif)

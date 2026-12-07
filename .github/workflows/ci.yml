@@ -1,0 +1,112 @@
+name: RAGDi CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend Lint, Typecheck & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: ragdi_test
+          POSTGRES_USER: ragdi_admin
+          POSTGRES_PASSWORD: test-admin-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Python 3.12 and dependencies
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+      - name: Ruff lint
+        working-directory: backend
+        run: uv run ruff check src tests
+      - name: Mypy strict typecheck
+        working-directory: backend
+        run: uv run mypy src
+      - name: Run unit & integration tests
+        working-directory: backend
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+asyncpg://ragdi_admin:test-admin-password@localhost:5432/ragdi_test
+          DATABASE_ADMIN_URL: postgresql+psycopg://ragdi_admin:test-admin-password@localhost:5432/ragdi_test
+          REDIS_URL: redis://localhost:6379/0
+          STORAGE_BACKEND: local
+          EMBEDDING_PROVIDER: deterministic
+          RERANKER_PROVIDER: lexical
+          LLM_PROVIDER: deterministic
+        run: uv run pytest --cov=ragdi --cov-report=term-missing
+      - name: Dependency vulnerability audit (pip-audit)
+        working-directory: backend
+        run: uv run pip-audit --progress-spinner off
+
+  frontend:
+    name: Frontend Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: ESLint
+        working-directory: frontend
+        run: npm run lint
+      - name: Vitest component tests
+        working-directory: frontend
+        run: npm run test
+      - name: Production Vite build
+        working-directory: frontend
+        run: npm run build
+      - name: npm audit
+        working-directory: frontend
+        run: npm audit --audit-level=high || true
+
+  docker-build:
+    name: Docker Build & Secret Hygiene
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend & frontend images
+        run: |
+          docker build -t ragdi-backend:ci ./backend
+          docker build -t ragdi-frontend:ci ./frontend
+      - name: Trivy filesystem/image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"

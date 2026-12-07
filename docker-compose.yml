@@ -1,0 +1,200 @@
+services:
+  ragdi-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ragdi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ragdi}
+      POSTGRES_USER: ${POSTGRES_USER:-ragdi_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-admin-password}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-ragdi_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-change-me-app-password}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - ragdi_postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/01-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ragdi_admin} -d ${POSTGRES_DB:-ragdi}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ragdi-redis:
+    image: redis:7.4-alpine
+    container_name: ragdi-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6381}:6379"
+    volumes:
+      - ragdi_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ragdi-storage:
+    image: chrislusf/seaweedfs:3.85
+    container_name: ragdi-storage
+    restart: unless-stopped
+    command: server -dir=/data -s3 -s3.port=9000 -master.volumeSizeLimitMB=256
+    ports:
+      - "9000:9000"
+      - "9333:9333"
+    volumes:
+      - ragdi_minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ragdi-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ragdi-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-ragdi_app}:${POSTGRES_APP_PASSWORD:-change-me-app-password}@ragdi-postgres:5432/${POSTGRES_DB:-ragdi}
+      DATABASE_ADMIN_URL: postgresql+psycopg://${POSTGRES_USER:-ragdi_admin}:${POSTGRES_PASSWORD:-change-me-admin-password}@ragdi-postgres:5432/${POSTGRES_DB:-ragdi}
+      REDIS_URL: redis://ragdi-redis:6379/0
+      CELERY_BROKER_URL: redis://ragdi-redis:6379/1
+      CELERY_RESULT_BACKEND: redis://ragdi-redis:6379/2
+      STORAGE_ENDPOINT: http://ragdi-storage:9000
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      SMTP_HOST: ragdi-mailpit
+      SMTP_PORT: 1025
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    depends_on:
+      ragdi-postgres:
+        condition: service_healthy
+      ragdi-redis:
+        condition: service_healthy
+      ragdi-storage:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/live')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  ragdi-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ragdi-worker
+    restart: unless-stopped
+    command: ["celery", "-A", "ragdi.workers.celery_app:celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-ragdi_app}:${POSTGRES_APP_PASSWORD:-change-me-app-password}@ragdi-postgres:5432/${POSTGRES_DB:-ragdi}
+      DATABASE_ADMIN_URL: postgresql+psycopg://${POSTGRES_USER:-ragdi_admin}:${POSTGRES_PASSWORD:-change-me-admin-password}@ragdi-postgres:5432/${POSTGRES_DB:-ragdi}
+      REDIS_URL: redis://ragdi-redis:6379/0
+      CELERY_BROKER_URL: redis://ragdi-redis:6379/1
+      CELERY_RESULT_BACKEND: redis://ragdi-redis:6379/2
+      STORAGE_ENDPOINT: http://ragdi-storage:9000
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      ragdi-postgres:
+        condition: service_healthy
+      ragdi-redis:
+        condition: service_healthy
+      ragdi-storage:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A ragdi.workers.celery_app:celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+
+  ragdi-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ragdi-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:8080"
+    depends_on:
+      - ragdi-backend
+
+  ragdi-proxy:
+    image: nginx:1.27-alpine
+    container_name: ragdi-proxy
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - ragdi-frontend
+      - ragdi-backend
+
+  ragdi-mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: ragdi-mailpit
+    restart: unless-stopped
+    ports:
+      - "1026:1025"
+      - "8026:8025"
+
+  ragdi-ollama:
+    image: ollama/ollama:0.5.7
+    container_name: ragdi-ollama
+    profiles: ["local-llm"]
+    restart: unless-stopped
+    ports:
+      - "11435:11434"
+    volumes:
+      - ragdi_ollama_data:/root/.ollama
+
+  ragdi-prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: ragdi-prometheus
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ragdi_prometheus_data:/prometheus
+
+  ragdi-grafana:
+    image: grafana/grafana:11.4.0
+    container_name: ragdi-grafana
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ragdi_grafana_data:/var/lib/grafana
+    depends_on:
+      - ragdi-prometheus
+
+volumes:
+  ragdi_postgres_data:
+  ragdi_redis_data:
+  ragdi_minio_data:
+  ragdi_ollama_data:
+  ragdi_prometheus_data:
+  ragdi_grafana_data:

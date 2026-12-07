@@ -1,0 +1,33 @@
+{
+  "ollama_healthy": true,
+  "model": "qwen2.5:7b",
+  "results": [
+    {
+      "question": "What is Acme Corporation's annual leave policy in 2026?",
+      "answer": "According to the Acme Corporation Employee Handbook (Effective 2026), full-time employees accrue 22 days of paid annual leave per calendar year (1.83 days per month) in 2026. Up to 5 unused days may carry over into Q1 of the following year. Requests exceeding 5 consecutive business days require manager approval at least 14 days in advance.\n\n[2]",
+      "evidence_status": "grounded",
+      "citations_validated": 1,
+      "is_valid": true,
+      "ttft_ms": 9764.8,
+      "total_ms": 12427.5
+    },
+    {
+      "question": "Which department has the highest total expenditure in FY2026?",
+      "answer": "The Engineering department has the highest total expenditure in FY2026, with a total expenditure of $16,650,000 [1].\n\n[1] <source index=\"1\" title=\"acme_department_expenditure_2026.xlsx\" format=\"xlsx\" version=\"v1\" section=\"FY2026_Expenditures!A1:E5\">",
+      "evidence_status": "grounded",
+      "citations_validated": 1,
+      "is_valid": true,
+      "ttft_ms": 740.2,
+      "total_ms": 3214.0
+    },
+    {
+      "question": "What is the CEO's exact bonus payout in 2026?",
+      "answer": "The available documents do not contain sufficient information to answer this question.",
+      "evidence_status": "insufficient",
+      "citations_validated": 0,
+      "is_valid": true,
+      "ttft_ms": 1079.0,
+      "total_ms": 1460.8
+    }
+  ]
+}

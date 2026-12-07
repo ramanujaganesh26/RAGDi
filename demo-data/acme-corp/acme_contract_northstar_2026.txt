@@ -1,0 +1,16 @@
+MASTER SERVICES AGREEMENT (FICTIONAL DEMO CONTRACT)
+Contract ID: MSA-ACME-NS-2026-04
+Parties: Acme Corporation ("Provider") and Northstar Logistics Inc. ("Client")
+Effective Date: March 1, 2026
+Term: 24 months with automatic 12-month renewal unless 60 days written notice is given.
+
+Section 4 — Obligations of Provider:
+1. Provider shall maintain 99.95% monthly platform uptime measured at the API gateway.
+2. Provider shall notify Client within 24 hours of any confirmed security breach affecting Client data.
+3. Provider shall store all Client telemetry exclusively in US-East encrypted S3 buckets.
+
+Section 6 — Payment Terms:
+Annual subscription fee is $148,000 payable net 30 days from invoice date. Late payments accrue interest at 1.0% per month.
+
+Section 9 — Liability Cap:
+Except for confidentiality breaches, aggregate liability under this Agreement shall not exceed fees paid in the preceding 12 months ($148,000).
